@@ -873,7 +873,33 @@
       showToast(`3D Kamera ST-0${idx + 1} üzerine odaklandı.`);
     });
     initEvents();
+
+    // Opsiyonel URL parametreleri (?scenario=...&hour=24&card=...&drawer=finance&theme=dark)
+    const qp = new URLSearchParams(window.location.search);
+    if (qp.get("scenario") && LOCAL_SCENARIOS[qp.get("scenario")]) {
+      store.scenarioId = qp.get("scenario");
+      $("scenario-select").value = store.scenarioId;
+    }
+    if (qp.get("hour")) {
+      const h = Math.max(0, Math.min(48, parseInt(qp.get("hour"), 10) || 0));
+      store.hour = h;
+      $("time-slider").value = h;
+    }
+    if (qp.get("card")) {
+      store.appliedCard = qp.get("card");
+    }
+    if (qp.get("theme") === "dark") {
+      store.theme = "dark";
+      document.documentElement.setAttribute("data-theme", "dark");
+      $("btn-theme").textContent = "☀️";
+      window.MarturScene3D.setTheme("dark");
+    }
+
     loadDecisions();
-    runSimulation(false);
+    runSimulation(false).then(() => {
+      if (qp.get("drawer")) {
+        openDrawer(qp.get("drawer"));
+      }
+    });
   });
 })();
