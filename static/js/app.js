@@ -1,10 +1,10 @@
 /**
  * Martur Fompak | Üretim Hattının Hafızası & Zaman Makinesi
- * Yönetim Karar Destek Arayüz Kontrolcüsü
+ * 3D Sanal İkiz Odaklı Arayüz & Yönetim Çekmecesi Kontrolcüsü
  */
 
 (function () {
-  const stateStore = {
+  const store = {
     hour: 0,
     scenarioId: "bursa_jis_a01",
     appliedCard: null,
@@ -18,10 +18,10 @@
     playbackTimer: null,
     requestSeq: 0,
     theme: "light",
+    panelCollapsed: false,
   };
 
   let forecastChart = null;
-
   const $ = (id) => document.getElementById(id);
 
   function fmtEur(val, showPlus = true) {
@@ -35,44 +35,40 @@
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove("show"), 3200);
+    el._t = setTimeout(() => el.classList.remove("show"), 3000);
   }
 
-  // ---------- Sekme Yönetimi ----------
-  function initTabs() {
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.dataset.tab;
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-        document.querySelectorAll(".tab-content").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        const panel = $(`tab-${target}`);
-        if (panel) panel.classList.add("active");
-        if (target === "analytics" && forecastChart) {
-          forecastChart.resize();
-        }
-      });
+  // ---------- Açılır Yönetim Merkezi Çekmecesi ----------
+  function openDrawer(tabName) {
+    $("drawer-backdrop").classList.add("open");
+    $("exec-drawer").classList.add("open");
+    if (tabName) activateDrawerTab(tabName);
+    if (forecastChart) setTimeout(() => forecastChart.resize(), 260);
+  }
+
+  function closeDrawer() {
+    $("drawer-backdrop").classList.remove("open");
+    $("exec-drawer").classList.remove("open");
+  }
+
+  function activateDrawerTab(name) {
+    document.querySelectorAll(".dtab-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.dtab === name);
     });
-  }
-
-  // ---------- Tema Yönetimi ----------
-  function initTheme() {
-    const btn = $("btn-theme");
-    btn.addEventListener("click", () => {
-      stateStore.theme = stateStore.theme === "light" ? "dark" : "light";
-      document.documentElement.setAttribute("data-theme", stateStore.theme);
-      btn.textContent = stateStore.theme === "dark" ? "☀️ Aydınlık" : "🌙 Karanlık";
-      window.MarturScene3D.setTheme(stateStore.theme);
-      if (stateStore.lastPayload) {
-        renderForecastChart(stateStore.lastPayload.timeline, stateStore.hour);
-      }
+    document.querySelectorAll(".dtab-pane").forEach((p) => {
+      p.classList.toggle("active", p.id === `dtab-${name}`);
     });
+    if (name === "finance" && forecastChart) {
+      setTimeout(() => forecastChart.resize(), 60);
+    }
   }
 
-  // ---------- 48 Saatlik Tahmin Grafiği (Chart.js) ----------
+  // ---------- 48s OEE Tahmin Grafiği ----------
   function renderForecastChart(timeline, currentHour) {
-    const ctx = $("forecast-chart").getContext("2d");
-    const isDark = stateStore.theme === "dark";
+    const canvas = $("forecast-chart");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const isDark = store.theme === "dark";
     const gridColor = isDark ? "rgba(148,163,184,0.14)" : "rgba(15,23,42,0.08)";
     const textColor = isDark ? "#cbd5e1" : "#475569";
 
@@ -104,7 +100,6 @@
             label: "Müdahalesiz OEE (%)",
             data: baselineOee,
             borderColor: "#dc2626",
-            backgroundColor: "rgba(220, 38, 38, 0.08)",
             borderDash: [5, 4],
             borderWidth: 2,
             pointRadius: 1.5,
@@ -126,26 +121,15 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
         plugins: {
-          legend: {
-            position: "top",
-            labels: { boxWidth: 12, font: { size: 10.5, weight: "700" }, color: textColor },
-          },
+          legend: { position: "top", labels: { boxWidth: 12, font: { size: 11, weight: "700" }, color: textColor } },
         },
         scales: {
-          x: {
-            ticks: { maxTicksLimit: 7, font: { size: 10 }, color: textColor },
-            grid: { color: gridColor },
-          },
+          x: { ticks: { maxTicksLimit: 7, font: { size: 10 }, color: textColor }, grid: { color: gridColor } },
           y: {
             min: 60,
             max: 100,
-            ticks: {
-              font: { size: 10 },
-              color: textColor,
-              callback: (v) => `%${v}`,
-            },
+            ticks: { font: { size: 10 }, color: textColor, callback: (v) => `%${v}` },
             grid: { color: gridColor },
           },
         },
@@ -155,15 +139,14 @@
 
   // ---------- Arayüzü Güncelle ----------
   function renderUI(payload) {
-    stateStore.lastPayload = payload;
+    store.lastPayload = payload;
     const { state, cards, timeline, comparison, shift_memory, ai_log, ai_engine } = payload;
     const sc = state.scenario;
 
-    // Zaman etiketi
-    $("time-label").textContent =
-      state.hour === 0 ? "Şimdi (T+0 Saat)" : `Gelecek (T+${state.hour} Saat)`;
+    $("time-label").textContent = state.hour === 0 ? "Şimdi (T+0 Saat)" : `Gelecek (T+${state.hour} Saat)`;
+    $("drawer-sub").textContent = `${sc.plant} · ${sc.line_code} — ${sc.oem_program} (T+${state.hour}s)`;
 
-    // Üst KPI Şeridi
+    // Üst KPI'lar
     const oeeEl = $("kpi-oee");
     oeeEl.textContent = `%${state.overall_oee}`;
     oeeEl.className = "kpi-val " + (state.overall_oee < 85 ? "danger" : state.overall_oee < 92 ? "warning" : "");
@@ -173,43 +156,18 @@
     slaEl.className = "kpi-val " + (state.jis_sla_score < 90 ? "danger" : state.jis_sla_score < 97 ? "warning" : "");
 
     const lostEl = $("kpi-lost");
-    lostEl.textContent = `${state.lost_units} Adet`;
+    lostEl.textContent = `${state.lost_units} Koltuk`;
     lostEl.className = "kpi-val " + (state.lost_units > 0 ? "danger" : "");
 
     const savedEl = $("kpi-saved");
     savedEl.textContent = fmtEur(state.saved_euro);
     savedEl.className = "kpi-val " + (state.saved_euro < 0 ? "danger" : state.saved_euro === 0 ? "neutral" : "");
 
-    const annualEl = $("kpi-annual");
-    annualEl.textContent = fmtEur(state.annualized_impact_eur);
-    annualEl.className = "kpi-val " + (state.annualized_impact_eur > 0 ? "" : "neutral");
+    $("mini-penalty").textContent = fmtEur(-state.oem_penalty_risk_eur, false);
+    $("mini-annual").textContent = fmtEur(state.annualized_impact_eur);
 
-    // 3D Sahne Üstü Risk Bandı
-    const banner = $("stage-alert-banner");
-    if (state.risk_detected) {
-      banner.className = "stage-alert-banner risk";
-      $("alert-banner-title").innerHTML = `<span>🚨 ${sc.risk_title}</span><span>T+${state.hour}s</span>`;
-      $("alert-banner-sub").textContent =
-        `OEM Ceza Riski: ${fmtEur(-state.oem_penalty_risk_eur, false)} • ${state.lost_units} koltuk gecikme riski. Aşağıdan bir müdahale senaryosu test edin.`;
-    } else if (state.applied_card === "speed_boost" && state.risk_horizon_active) {
-      banner.className = "stage-alert-banner risk";
-      $("alert-banner-title").innerHTML = `<span>⚠️ Yan Etki: Kalite/Rework Alarmı</span><span>Rework %${state.rework_rate}</span>`;
-      $("alert-banner-sub").textContent =
-        `Hız zorlaması Final Kalite'de yığılma yarattı. Net etki ${fmtEur(state.saved_euro)} — AI önerisini (Kart 1) karşılaştırın.`;
-    } else if (state.applied_card && state.risk_horizon_active) {
-      banner.className = "stage-alert-banner protected";
-      $("alert-banner-title").innerHTML = `<span>✅ Hat Korumada · ${sc.line_code}</span><span>ROI %${state.roi_pct}</span>`;
-      $("alert-banner-sub").textContent =
-        `OEM JIS Uyumu %${state.jis_sla_score} • Net Finansal Koruma ${fmtEur(state.saved_euro)} • CO₂ Kazanımı ${state.co2_saved_kg} kg.`;
-    } else {
-      banner.className = "stage-alert-banner";
-      $("alert-banner-title").innerHTML = `<span>● ${sc.plant} · ${sc.line_code}</span><span>Nominal Akış</span>`;
-      $("alert-banner-sub").textContent =
-        `${sc.oem_program} — Tahmini darboğaz başlangıcı: T+${state.risk_onset_hour} saat. Zaman makinesini ileri sararak ön izleyin.`;
-    }
-
-    // AI Kök Neden Günlüğü
-    $("ai-engine-badge").textContent = ai_engine || "Yerel AI Motoru";
+    // AI Günlüğü
+    $("ai-engine-badge").textContent = ai_engine || "Yerel AI";
     const logEl = $("ai-log");
     logEl.textContent = ai_log;
     logEl.className =
@@ -220,38 +178,36 @@
         ? " success"
         : "");
 
-    // İstasyon Telemetri Listesi
+    // İstasyon Listesi
     const stList = $("station-list");
     stList.innerHTML = "";
     state.stations.forEach((st, idx) => {
-      const statusText = st.status === "critical" ? "KRİTİK" : st.status === "warning" ? "UYARI" : "NOMİNAL";
-      const row = document.createElement("div");
-      row.className = "station-item";
-      row.title = "3D sahnede bu istasyona odaklanmak için tıklayın";
-      row.innerHTML = `
+      const label = st.status === "critical" ? "KRİTİK" : st.status === "warning" ? "UYARI" : "NOMİNAL";
+      const item = document.createElement("div");
+      item.className = "station-item";
+      item.innerHTML = `
         <div>
-          <div class="station-name">${st.code} · ${st.name.split(":")[1] || st.name}</div>
-          <div class="station-metrics">OEE %${st.oee} • ${st.cycle} • Kuyruk ${st.queue} • Hurda %${st.scrap_pct}</div>
+          <div class="st-name">${st.code} · ${st.name.split(":")[1] || st.name}</div>
+          <div class="st-meta">OEE %${st.oee} · ${st.cycle} · Kuyruk ${st.queue}</div>
         </div>
-        <span class="status-badge ${st.status}">${statusText}</span>
+        <span class="badge ${st.status}">${label}</span>
       `;
-      row.addEventListener("click", () => window.MarturScene3D.focusStation(idx));
-      stList.appendChild(row);
+      item.addEventListener("click", () => window.MarturScene3D.focusStation(idx));
+      stList.appendChild(item);
     });
 
-    // 3D Sahne Güncellemesi
-    window.MarturScene3D.updateStations(state.stations, state.risk_detected || state.applied_card === "speed_boost");
+    // 3D Sanal İkiz Güncellemesi
+    window.MarturScene3D.updateFromState(state);
 
-    // Finans & Grafik Sekmesi
+    // Yönetim Çekmecesi Verileri
     renderForecastChart(timeline, state.hour);
     $("metric-roi").textContent = state.roi_pct > 0 ? `%${state.roi_pct}` : state.roi_pct < 0 ? "Negatif" : "—";
     $("metric-co2").textContent = `${state.co2_saved_kg > 0 ? "+" : ""}${state.co2_saved_kg} kg`;
     $("metric-rework").textContent = `%${state.rework_rate}`;
     $("metric-penalty").textContent = fmtEur(-state.oem_penalty_risk_eur, false);
 
-    const tbody = $("comparison-body");
     const rows = [comparison.baseline, comparison.recommended, comparison.active];
-    tbody.innerHTML = rows
+    $("comparison-body").innerHTML = rows
       .map(
         (r, i) => `
       <tr style="${i === 2 ? "font-weight:700;" : ""}">
@@ -267,182 +223,152 @@
       )
       .join("");
 
-    // Kurumsal Vardiya Hafızası Sekmesi
-    const memList = $("memory-list");
-    memList.innerHTML = shift_memory
+    $("memory-list").innerHTML = shift_memory
       .map(
         (m) => `
       <div class="memory-card">
-        <div class="memory-head">
-          <span class="memory-id">${m.id} · ${m.date} (${m.shift})</span>
-          <span class="sim-pill">%${m.similarity} Eşleşme</span>
+        <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:3px;">
+          <span style="color:var(--brand-accent);font-family:var(--font-mono);font-size:11px;">${m.id} · ${m.date} (${m.shift})</span>
+          <span style="color:var(--success);font-family:var(--font-mono);font-size:11px;">%${m.similarity} Eşleşme</span>
         </div>
-        <div style="color:var(--text-muted);font-size:11px;margin-bottom:3px;"><strong>Tetikleyici:</strong> ${m.trigger}</div>
+        <div style="color:var(--text-muted);font-size:11px;">Tetikleyici: ${m.trigger}</div>
         <div><strong>Bulgu:</strong> ${m.finding}</div>
-        <div style="color:var(--success);margin-top:2px;"><strong>Kanıtlanmış Çözüm:</strong> ${m.resolution}</div>
+        <div style="color:var(--success);"><strong>Çözüm:</strong> ${m.resolution}</div>
       </div>
     `
       )
       .join("");
 
-    // Karar Onay Özeti
-    const chosenCard = cards.find((c) => c.id === state.applied_card);
-    if (chosenCard && state.risk_horizon_active) {
+    const chosen = cards.find((c) => c.id === state.applied_card);
+    if (chosen && state.risk_horizon_active) {
       $("approval-summary").innerHTML = `
-        <strong>Seçili Aksiyon:</strong> ${chosenCard.title}<br>
-        <strong>Sorumlu Ekip:</strong> ${chosenCard.work_order_team}<br>
-        <strong>Beklenen Net Etki:</strong> ${fmtEur(chosenCard.net_euro)} · <strong>JIS SLA:</strong> %${chosenCard.jis_sla_score}
+        <strong>Seçili Aksiyon:</strong> ${chosen.title}<br>
+        <strong>Ekip:</strong> ${chosen.work_order_team}<br>
+        <strong>Net Etki:</strong> ${fmtEur(chosen.net_euro)} · <strong>JIS SLA:</strong> %${chosen.jis_sla_score}
       `;
       $("btn-approve-decision").disabled = false;
     } else {
       $("approval-summary").innerHTML =
-        `İş emri oluşturmak için zaman çubuğunu <strong>T+${state.risk_onset_hour}s</strong> veya ötesine alıp alttan bir müdahale kartı seçin.`;
+        `İş emri oluşturmak için zaman çubuğunu <strong>T+${state.risk_onset_hour}s</strong> veya ötesine çekip alttan bir müdahale kartı seçin.`;
       $("btn-approve-decision").disabled = true;
     }
 
-    // Alt Müdahale Kartları
+    // Alt Müdahale Kartları (yalnızca risk ufkunda açılır, aksi halde 3D sahne ferah kalır)
     const cardsEl = $("cards-container");
     cardsEl.innerHTML = "";
-    if (!state.risk_horizon_active) {
-      cardsEl.innerHTML = `
-        <div class="cards-placeholder">
-          <span>⏳ <strong>T+${state.hour}s</strong> itibarıyla hat nominal çalışıyor. <strong>T+${state.risk_onset_hour}s</strong> sonrası beklenen <em>"${sc.risk_title}"</em> riskini ve müdahale kartlarını görmek için zamanı ileri sarın.</span>
-          <button class="btn btn-primary btn-sm" id="btn-jump-risk">Risk Anına Git (T+${Math.min(48, state.risk_onset_hour + 14)}s) →</button>
-        </div>
-      `;
-      const jumpBtn = $("btn-jump-risk");
-      if (jumpBtn) {
-        jumpBtn.addEventListener("click", () => {
-          const targetH = Math.min(48, Math.ceil((state.risk_onset_hour + 14) / 2) * 2);
-          $("time-slider").value = targetH;
-          stateStore.hour = targetH;
-          stateStore.appliedCard = null;
+    if (state.risk_horizon_active) {
+      cards.forEach((c) => {
+        const isSelected = state.applied_card === c.id;
+        const cardDiv = document.createElement("div");
+        cardDiv.className = `card ${isSelected ? "active" : ""} ${isSelected && c.id === "speed_boost" ? "danger-card" : ""}`;
+        cardDiv.innerHTML = `
+          <div class="card-header">
+            <span>${c.title}</span>
+            <span style="color:var(--brand-accent);font-family:var(--font-mono);font-size:11px;">${c.cost_label}</span>
+          </div>
+          <div class="card-desc">${c.desc}</div>
+          <div class="card-footer">
+            <span style="color:var(--text-muted);">JIS %${c.jis_sla_score} · ROI ${c.roi_pct > 0 ? `%${c.roi_pct}` : "Riskli"}</span>
+            <span style="color:${c.net_euro < 0 ? "var(--danger)" : "var(--success)"};">${fmtEur(c.net_euro)}</span>
+          </div>
+        `;
+        cardDiv.addEventListener("click", () => {
+          store.appliedCard = c.id;
           runSimulation(true);
         });
-      }
-      return;
+        cardsEl.appendChild(cardDiv);
+      });
     }
 
-    cards.forEach((c) => {
-      const isSelected = state.applied_card === c.id;
-      const div = document.createElement("div");
-      div.className = `action-card ${isSelected ? "active" : ""} risk-${c.risk_level}`;
-      const impactColor = c.net_euro < 0 ? "var(--danger)" : "var(--success)";
-      div.innerHTML = `
-        <div class="action-card-top">
-          <span class="action-badge ${c.risk_level}">${c.badge}</span>
-          <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--brand-accent);">${c.cost_label}</span>
-        </div>
-        <div class="action-title">${c.title}</div>
-        <div class="action-desc">${c.desc}</div>
-        <div class="action-footer">
-          <span style="color:var(--text-muted);">JIS %${c.jis_sla_score} · ROI ${c.roi_pct > 0 ? `%${c.roi_pct}` : "Riskli"}</span>
-          <span style="color:${impactColor};">${fmtEur(c.net_euro)}</span>
-        </div>
-      `;
-      div.addEventListener("click", () => {
-        stateStore.appliedCard = c.id;
-        runSimulation(true);
-      });
-      cardsEl.appendChild(div);
-    });
+    // Footer yüksekliği değişince 3D sahneyi pürüzsüz yeniden boyutlandır
+    requestAnimationFrame(() => window.MarturScene3D.handleResize());
   }
 
-  // ---------- Backend Simülasyon Çağrısı ----------
+  // ---------- API İstekleri ----------
   async function runSimulation(useLlm = false) {
-    const seq = ++stateStore.requestSeq;
+    const seq = ++store.requestSeq;
     try {
       const res = await fetch("/api/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hour: stateStore.hour,
-          applied_card: stateStore.appliedCard,
-          scenario_id: stateStore.scenarioId,
-          params: stateStore.params,
+          hour: store.hour,
+          applied_card: store.appliedCard,
+          scenario_id: store.scenarioId,
+          params: store.params,
           use_llm: useLlm,
         }),
       });
       if (!res.ok) throw new Error("API Hatası");
       const payload = await res.json();
-      if (seq === stateStore.requestSeq) {
-        renderUI(payload);
-      }
-    } catch (err) {
-      showToast("Simülasyon sunucusuna erişilemedi.");
+      if (seq === store.requestSeq) renderUI(payload);
+    } catch (e) {
+      showToast("Simülasyon sunucusuna bağlanılamadı.");
     }
   }
 
-  // ---------- Yönetici AI Danışmanı ----------
   async function askCopilot(question) {
     const q = (question || "").trim();
     if (!q) return;
-    const ansEl = $("copilot-answer");
-    ansEl.textContent = "Analiz ediliyor...";
-    ansEl.classList.add("visible");
-
+    const ans = $("copilot-answer");
+    ans.textContent = "Analiz ediliyor...";
+    ans.classList.add("visible");
     try {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: q,
-          hour: stateStore.hour,
-          applied_card: stateStore.appliedCard,
-          scenario_id: stateStore.scenarioId,
-          params: stateStore.params,
+          hour: store.hour,
+          applied_card: store.appliedCard,
+          scenario_id: store.scenarioId,
+          params: store.params,
         }),
       });
       const data = await res.json();
-      ansEl.textContent = data.answer || "Yanıt üretilemedi.";
+      ans.textContent = data.answer || "Yanıt üretilemedi.";
     } catch (e) {
-      ansEl.textContent = "AI danışmanına bağlanılamadı.";
+      ans.textContent = "AI danışmanına bağlanılamadı.";
     }
   }
 
-  // ---------- Karar Onay & Denetim İzi ----------
   async function loadDecisions() {
     try {
       const res = await fetch("/api/decisions");
       const data = await res.json();
       renderDecisions(data.decisions || []);
-    } catch (e) {
-      // sessiz geç
-    }
+    } catch (e) {}
   }
 
   function renderDecisions(items) {
     const list = $("decisions-list");
     if (!items.length) {
       list.innerHTML =
-        '<div style="font-size:11.5px;color:var(--text-muted);text-align:center;padding:12px;">Henüz onaylanmış iş emri kaydı bulunmuyor.</div>';
+        '<div style="font-size:12px;color:var(--text-muted);text-align:center;padding:12px;">Henüz onaylanmış iş emri kaydı bulunmuyor.</div>';
       return;
     }
     list.innerHTML = items
       .map(
         (d) => `
       <div class="decision-item">
-        <div class="decision-head">
+        <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--success);">
           <span>${d.work_order_id}</span>
           <span>${fmtEur(d.expected_net_eur)}</span>
         </div>
-        <div style="font-weight:700;color:var(--text-primary);">${d.card_title}</div>
-        <div style="color:var(--text-muted);font-size:10.5px;margin-top:2px;">
-          ${d.line_code} (T+${d.hour}s) · ${d.approver_role} · ${d.created_at}
-        </div>
-        ${d.note ? `<div style="margin-top:4px;color:var(--text-secondary);">Not: ${d.note}</div>` : ""}
+        <div style="font-weight:700;">${d.card_title}</div>
+        <div style="font-size:11px;color:var(--text-muted);">${d.line_code} (T+${d.hour}s) · ${d.approver_role} · ${d.created_at}</div>
+        ${d.note ? `<div style="margin-top:3px;font-size:11.5px;">Not: ${d.note}</div>` : ""}
       </div>
     `
       )
       .join("");
   }
 
-  async function approveCurrentDecision() {
-    const payload = stateStore.lastPayload;
+  async function approveDecision() {
+    const payload = store.lastPayload;
     if (!payload || !payload.state.applied_card) return;
     const chosen = payload.cards.find((c) => c.id === payload.state.applied_card);
     if (!chosen) return;
-
     try {
       const res = await fetch("/api/decisions", {
         method: "POST",
@@ -467,99 +393,93 @@
         showToast(`✅ İş Emri Oluşturuldu: ${data.decision.work_order_id}`);
       }
     } catch (e) {
-      showToast("Karar kaydedilirken hata oluştu.");
+      showToast("Karar kaydedilemedi.");
     }
   }
 
-  // ---------- Yönetici Raporu İndir ----------
-  async function downloadExecutiveReport() {
+  async function downloadReport() {
     try {
       const res = await fetch("/api/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hour: stateStore.hour || 24,
-          applied_card: stateStore.appliedCard,
-          scenario_id: stateStore.scenarioId,
-          params: stateStore.params,
+          hour: store.hour || 24,
+          applied_card: store.appliedCard,
+          scenario_id: store.scenarioId,
+          params: store.params,
         }),
       });
-      const htmlContent = await res.text();
-      const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+      const htmlText = await res.text();
+      const blob = new Blob([htmlText], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `martur-fompak-yonetici-raporu-${stateStore.scenarioId}-T${stateStore.hour || 24}s.html`;
+      a.download = `martur-fompak-yonetici-raporu-${store.scenarioId}-T${store.hour || 24}s.html`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast("📄 Yönetici Kurulu Raporu indirildi.");
+      showToast("📄 Yönetici Raporu indirildi.");
     } catch (e) {
       showToast("Rapor oluşturulamadı.");
     }
   }
 
-  // ---------- 48s Zaman Makinesi Otomatik Oynatma ----------
   function togglePlayback() {
     const btn = $("btn-play");
-    if (stateStore.playbackTimer) {
-      clearInterval(stateStore.playbackTimer);
-      stateStore.playbackTimer = null;
-      btn.textContent = "▶ 48s Oynat";
+    if (store.playbackTimer) {
+      clearInterval(store.playbackTimer);
+      store.playbackTimer = null;
+      btn.textContent = "▶ Oynat";
       return;
     }
-
     btn.textContent = "⏸ Durdur";
-    stateStore.playbackTimer = setInterval(() => {
-      let nextH = stateStore.hour + 2;
+    store.playbackTimer = setInterval(() => {
+      let nextH = store.hour + 2;
       if (nextH > 48) {
         nextH = 0;
-        stateStore.appliedCard = null;
+        store.appliedCard = null;
       }
-      stateStore.hour = nextH;
+      store.hour = nextH;
       $("time-slider").value = nextH;
       runSimulation(false);
     }, 550);
   }
 
-  // ---------- Olay Dinleyicileri & Başlatma ----------
-  function initControls() {
+  // ---------- Olay Dinleyicileri ----------
+  function initEvents() {
     $("scenario-select").addEventListener("change", (e) => {
-      stateStore.scenarioId = e.target.value;
-      stateStore.appliedCard = null;
+      store.scenarioId = e.target.value;
+      store.appliedCard = null;
       runSimulation(true);
     });
 
     const slider = $("time-slider");
     slider.addEventListener("input", () => {
-      stateStore.hour = parseInt(slider.value, 10);
+      store.hour = parseInt(slider.value, 10);
       runSimulation(false);
     });
-    slider.addEventListener("change", () => {
-      runSimulation(true);
-    });
+    slider.addEventListener("change", () => runSimulation(true));
 
+    $("btn-play").addEventListener("click", togglePlayback);
     $("btn-reset").addEventListener("click", () => {
-      if (stateStore.playbackTimer) togglePlayback();
-      stateStore.hour = 0;
-      stateStore.appliedCard = null;
+      if (store.playbackTimer) togglePlayback();
+      store.hour = 0;
+      store.appliedCard = null;
       slider.value = 0;
       runSimulation(false);
     });
 
-    $("btn-play").addEventListener("click", togglePlayback);
-
     document.querySelectorAll("[data-jump]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const h = parseInt(btn.dataset.jump, 10);
-        stateStore.hour = h;
+        store.hour = h;
         slider.value = h;
         runSimulation(true);
       });
     });
 
-    // Kamera Ön Ayarları
+    // Kamera düğmeleri
     document.querySelectorAll("[data-cam]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-cam]").forEach((b) => b.classList.remove("active"));
@@ -573,26 +493,53 @@
       });
     });
 
-    // What-If Parametre Sürgüleri
-    const paramDefs = [
+    // Sağ panel gizle/göster (Tam ekran 3D Sanal İkiz için)
+    $("btn-toggle-panel").addEventListener("click", () => {
+      store.panelCollapsed = !store.panelCollapsed;
+      $("ai-panel").classList.toggle("collapsed", store.panelCollapsed);
+      $("btn-toggle-panel").textContent = store.panelCollapsed ? "« Bilgi Paneli" : "Paneli Gizle »";
+      setTimeout(() => window.MarturScene3D.handleResize(), 250);
+    });
+
+    // Tema geçişi
+    $("btn-theme").addEventListener("click", () => {
+      store.theme = store.theme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", store.theme);
+      $("btn-theme").textContent = store.theme === "dark" ? "☀️" : "🌙";
+      window.MarturScene3D.setTheme(store.theme);
+      if (store.lastPayload) renderForecastChart(store.lastPayload.timeline, store.hour);
+    });
+
+    // Yönetim Merkezi Çekmecesi
+    $("btn-open-drawer").addEventListener("click", () => openDrawer("finance"));
+    $("btn-open-drawer-2").addEventListener("click", () => openDrawer("finance"));
+    $("btn-close-drawer").addEventListener("click", closeDrawer);
+    $("drawer-backdrop").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeDrawer();
+    });
+    document.querySelectorAll(".dtab-btn").forEach((b) => {
+      b.addEventListener("click", () => activateDrawerTab(b.dataset.dtab));
+    });
+
+    // What-If Sürgüleri
+    [
       { id: "param-humidity", key: "humidity", fmt: (v) => `%${v}` },
       { id: "param-load", key: "demand_load", fmt: (v) => `%${v}` },
       { id: "param-margin", key: "unit_margin_eur", fmt: (v) => `${v} €` },
       { id: "param-penalty", key: "oem_penalty_eur", fmt: (v) => `${v} €` },
-    ];
-    paramDefs.forEach(({ id, key, fmt }) => {
-      const input = $(id);
+    ].forEach(({ id, key, fmt }) => {
+      const inp = $(id);
       const valEl = $(`${id}-val`);
-      input.addEventListener("input", () => {
-        const v = Number(input.value);
-        stateStore.params[key] = v;
-        valEl.textContent = fmt(v);
+      inp.addEventListener("input", () => {
+        store.params[key] = Number(inp.value);
+        valEl.textContent = fmt(inp.value);
         runSimulation(false);
       });
     });
 
     $("btn-reset-params").addEventListener("click", () => {
-      stateStore.params = { humidity: 68, demand_load: 100, unit_margin_eur: 88, oem_penalty_eur: 45 };
+      store.params = { humidity: 68, demand_load: 100, unit_margin_eur: 88, oem_penalty_eur: 45 };
       $("param-humidity").value = 68;
       $("param-humidity-val").textContent = "%68";
       $("param-load").value = 100;
@@ -602,10 +549,10 @@
       $("param-penalty").value = 45;
       $("param-penalty-val").textContent = "45 €";
       runSimulation(false);
-      showToast("What-If parametreleri fabrika varsayılanlarına döndürüldü.");
+      showToast("What-If parametreleri sıfırlandı.");
     });
 
-    // AI Danışman Formu & Hazır Sorular
+    // AI Danışman & İş Emri & Rapor
     $("copilot-form").addEventListener("submit", (e) => {
       e.preventDefault();
       askCopilot($("copilot-input").value);
@@ -616,19 +563,15 @@
         askCopilot(chip.dataset.prompt);
       });
     });
-
-    // Karar Onay & Rapor İndirme
-    $("btn-approve-decision").addEventListener("click", approveCurrentDecision);
-    $("btn-export-report").addEventListener("click", downloadExecutiveReport);
+    $("btn-approve-decision").addEventListener("click", approveDecision);
+    $("btn-export-report").addEventListener("click", downloadReport);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    window.MarturScene3D.init("canvas-container", "labels-layer", (stationIdx) => {
-      showToast(`3D Kamera İstasyon ${stationIdx + 1} üzerine odaklandı.`);
+    window.MarturScene3D.init("canvas-container", "labels-layer", (idx) => {
+      showToast(`3D Kamera ST-0${idx + 1} üzerine odaklandı.`);
     });
-    initTabs();
-    initTheme();
-    initControls();
+    initEvents();
     loadDecisions();
     runSimulation(false);
   });
