@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <!-- Hem doğrudan file:// açılışında hem Flask (http://127.0.0.1:5000/) altında çalışır -->
+  <link rel="stylesheet" href="../static/css/style.css" />
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -23,9 +24,9 @@
       <div class="brand-info">
         <div class="brand-title">Üretim Hattının Hafızası &amp; Zaman Makinesi</div>
         <select id="scenario-select" class="scenario-select" aria-label="Üretim Hattı Seçimi">
-          {% for sc in scenarios %}
-          <option value="{{ sc.id }}">{{ sc.plant }} · {{ sc.line_code }} — {{ sc.oem_program }}</option>
-          {% endfor %}
+          <option value="bursa_jis_a01">Bursa Ana Tesis · HAT A-01 — OEM-1 B-SUV Ön Koltuk (JIS)</option>
+          <option value="kutahya_foam_b04">Kütahya Sünger &amp; Montaj Tesisi · HAT B-04 — OEM-2 C-Segment Arka Koltuk</option>
+          <option value="bursa_frame_c02">Bursa Metal &amp; İskelet Tesisi · HAT C-02 — OEM-3 Ticari Modüler İskelet</option>
         </select>
       </div>
     </div>
@@ -145,7 +146,6 @@
     </nav>
 
     <div class="drawer-body">
-      <!-- Finans & 48s Grafik -->
       <div class="dtab-pane active" id="dtab-finance">
         <div class="chart-card">
           <div class="panel-header">
@@ -171,7 +171,6 @@
         </table>
       </div>
 
-      <!-- Kurumsal Vardiya Hafızası & What-If -->
       <div class="dtab-pane" id="dtab-memory">
         <div class="panel-header">
           <span class="panel-title">90 Günlük Kurumsal Vardiya Hafızası</span>
@@ -186,24 +185,23 @@
         <div class="param-box">
           <div class="param-row">
             <div class="param-label"><span>Ortam Nemi</span><span id="param-humidity-val">%68</span></div>
-            <input type="range" id="param-humidity" min="40" max="85" step="1" value="{{ default_params.humidity|int }}" />
+            <input type="range" id="param-humidity" min="40" max="85" step="1" value="68" />
           </div>
           <div class="param-row">
             <div class="param-label"><span>OEM Sipariş / Vardiya Yükü</span><span id="param-load-val">%100</span></div>
-            <input type="range" id="param-load" min="80" max="120" step="2" value="{{ default_params.demand_load|int }}" />
+            <input type="range" id="param-load" min="80" max="120" step="2" value="100" />
           </div>
           <div class="param-row">
             <div class="param-label"><span>Birim Koltuk Katkı Payı</span><span id="param-margin-val">88 €</span></div>
-            <input type="range" id="param-margin" min="40" max="200" step="4" value="{{ default_params.unit_margin_eur|int }}" />
+            <input type="range" id="param-margin" min="40" max="200" step="4" value="88" />
           </div>
           <div class="param-row">
             <div class="param-label"><span>OEM JIS Gecikme Cezası / Adet</span><span id="param-penalty-val">45 €</span></div>
-            <input type="range" id="param-penalty" min="0" max="120" step="5" value="{{ default_params.oem_penalty_eur|int }}" />
+            <input type="range" id="param-penalty" min="0" max="120" step="5" value="45" />
           </div>
         </div>
       </div>
 
-      <!-- Yönetici AI Danışmanı -->
       <div class="dtab-pane" id="dtab-copilot">
         <div class="copilot-box">
           <div class="panel-title">Yönetici Karar Danışmanı (On-Premise Güvenli)</div>
@@ -220,7 +218,6 @@
         </div>
       </div>
 
-      <!-- Karar Onay & İş Emri Denetim İzi -->
       <div class="dtab-pane" id="dtab-approval">
         <div class="approval-box">
           <div class="panel-title">Kararı Onayla &amp; İş Emri Oluştur</div>
@@ -244,7 +241,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="{{ url_for('static', filename='js/scene3d.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="../static/js/scene3d.js"></script>
+  <script src="../static/js/app.js"></script>
 </body>
 </html>
