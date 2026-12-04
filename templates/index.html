@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Martur Fompak | Üretim Hattının Hafızası & Zaman Makinesi</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Üst Kurumsal Başlık & Yönetici KPI Şeridi -->
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-badge">MARTUR FOMPAK</div>
+      <div class="brand-meta">
+        <div class="brand-title">Üretim Hattının Hafızası &amp; Zaman Makinesi</div>
+        <div class="scenario-bar">
+          <select id="scenario-select" class="scenario-select" aria-label="Üretim Hattı Senaryosu">
+            {% for sc in scenarios %}
+            <option value="{{ sc.id }}">{{ sc.plant }} · {{ sc.line_code }} — {{ sc.oem_program }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">Hat Verimliliği (OEE)</div>
+        <div class="kpi-val" id="kpi-oee">%95.5</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">OEM JIS SLA Uyumu</div>
+        <div class="kpi-val" id="kpi-sla">%99.6</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Kayıp Koltuk</div>
+        <div class="kpi-val" id="kpi-lost">0 Adet</div>
+      </div>
+      <div class="kpi-card highlight">
+        <div class="kpi-label">Net Finansal Etki</div>
+        <div class="kpi-val neutral" id="kpi-saved">0 €</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Yıllık Ölçek Etkisi</div>
+        <div class="kpi-val neutral" id="kpi-annual">0 €</div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn btn-primary" id="btn-export-report" title="Yönetim Kurulu Özet Raporunu HTML/PDF olarak indir">
+        📄 Yönetici Raporu
+      </button>
+      <button class="btn" id="btn-theme" title="Aydınlık / Karanlık kontrol odası teması">
+        🌙 Karanlık
+      </button>
+    </div>
+  </header>
+
+  <!-- Orta Alan: 3D Dijital İkiz Sahnesi + Yönetici Komuta Paneli -->
+  <main class="workspace">
+    <section class="stage-wrap">
+      <div id="canvas-container">
+        <div class="stage-toolbar">
+          <button class="cam-btn active" data-cam="overview">Genel Bakış</button>
+          <button class="cam-btn" data-cam="st-0">ST-01</button>
+          <button class="cam-btn" data-cam="st-1">ST-02</button>
+          <button class="cam-btn" data-cam="st-2">ST-03</button>
+          <button class="cam-btn" data-cam="st-3">ST-04</button>
+          <button class="cam-btn" data-cam="top">Üstten Plan</button>
+          <button class="cam-btn" data-cam="orbit">360° Tur</button>
+        </div>
+
+        <div class="stage-hint">Sol Tık: Döndür · Sağ Tık: Kaydır · Etikete Tıkla: Odaklan</div>
+
+        <div class="stage-alert-banner" id="stage-alert-banner">
+          <div class="alert-banner-title" id="alert-banner-title">Sistem Hazırlanıyor...</div>
+          <div class="alert-banner-sub" id="alert-banner-sub">Dijital ikiz telemetrisi yükleniyor.</div>
+        </div>
+
+        <div id="labels-layer"></div>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <nav class="tab-nav" role="tablist">
+        <button class="tab-btn active" data-tab="overview">🧠 Özet &amp; AI</button>
+        <button class="tab-btn" data-tab="analytics">📈 Finans</button>
+        <button class="tab-btn" data-tab="memory">🗂️ Hafıza</button>
+        <button class="tab-btn" data-tab="decisions">✅ Onay</button>
+      </nav>
+
+      <!-- Sekme 1: Özet, AI Kök Neden, Yönetici Danışmanı & İstasyonlar -->
+      <div class="tab-content active" id="tab-overview">
+        <div class="section-header">
+          <span class="section-title">AI Kök Neden &amp; Karar Doğrulama</span>
+          <span class="pill" id="ai-engine-badge">Yerel AI Hazır</span>
+        </div>
+        <div class="ai-log-box" id="ai-log">Sistem hazır. Zaman çubuğunu ileri sararak önümüzdeki 48 saatteki üretim risklerini analiz edin.</div>
+
+        <div class="copilot-box">
+          <div class="section-header">
+            <span class="section-title">💬 Yönetici AI Danışmanı</span>
+            <span style="font-size:10px;color:var(--text-muted);">On-Premise Güvenli</span>
+          </div>
+          <div class="quick-prompts">
+            <button class="chip-btn" type="button" data-prompt="Yönetim kuruluna 3 maddede özetle">Kurul Özeti (3 Madde)</button>
+            <button class="chip-btn" type="button" data-prompt="OEM sevkiyat cezasını nasıl sıfırlarız?">OEM Ceza Riski</button>
+            <button class="chip-btn" type="button" data-prompt="Bakım maliyeti vs rework riskini karşılaştır">Bakım vs Rework</button>
+          </div>
+          <form class="copilot-form" id="copilot-form">
+            <input type="text" id="copilot-input" class="text-input" placeholder="Yönetim karar sorunuzu yazın..." />
+            <button type="submit" class="btn btn-primary btn-sm">Sor</button>
+          </form>
+          <div class="copilot-answer" id="copilot-answer"></div>
+        </div>
+
+        <div class="section-header">
+          <span class="section-title">Canlı İstasyon Telemetrisi</span>
+          <span style="font-size:10.5px;color:var(--text-muted);">Odaklanmak için tıklayın</span>
+        </div>
+        <div class="station-list" id="station-list"></div>
+      </div>
+
+      <!-- Sekme 2: Finansal Projeksiyon, 48s Grafik & Kıyas Matrisi -->
+      <div class="tab-content" id="tab-analytics">
+        <div class="chart-card">
+          <div class="section-header">
+            <span class="section-title">48 Saatlik OEE Tahmin Eğrisi</span>
+            <span class="pill">Müdahalesiz vs Aktif</span>
+          </div>
+          <div class="chart-box">
+            <canvas id="forecast-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="mini-metrics-grid">
+          <div class="mini-metric">
+            <small>Yatırım Geri Dönüşü (ROI)</small>
+            <strong id="metric-roi">—</strong>
+          </div>
+          <div class="mini-metric">
+            <small>CO₂ / Enerji Kazanımı</small>
+            <strong id="metric-co2">0 kg</strong>
+          </div>
+          <div class="mini-metric">
+            <small>Hurda / Rework Oranı</small>
+            <strong id="metric-rework">%0.6</strong>
+          </div>
+          <div class="mini-metric">
+            <small>OEM Ceza Maruziyeti</small>
+            <strong id="metric-penalty">0 €</strong>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <span class="section-title">Yönetici Karşılaştırma Matrisi</span>
+        </div>
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th>Senaryo</th>
+              <th>OEE</th>
+              <th>Kayıp</th>
+              <th>JIS</th>
+              <th>Net €</th>
+            </tr>
+          </thead>
+          <tbody id="comparison-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Sekme 3: Kurumsal Vardiya Hafızası & What-If Parametre Simülatörü -->
+      <div class="tab-content" id="tab-memory">
+        <div class="section-header">
+          <span class="section-title">90 Günlük Kurumsal Vardiya Hafızası</span>
+          <span class="pill">AI Benzerlik Eşleşmesi</span>
+        </div>
+        <div id="memory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+        <div class="section-header" style="margin-top:4px;">
+          <span class="section-title">🎛️ Yönetici What-If Simülatörü</span>
+          <button class="btn btn-sm" id="btn-reset-params">Varsayılan</button>
+        </div>
+        <div class="whatif-box">
+          <div class="param-row">
+            <div class="param-label"><span>Ortam Nemi</span><span id="param-humidity-val">%68</span></div>
+            <input type="range" id="param-humidity" min="40" max="85" step="1" value="{{ default_params.humidity|int }}" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>OEM Sipariş / Vardiya Yükü</span><span id="param-load-val">%100</span></div>
+            <input type="range" id="param-load" min="80" max="120" step="2" value="{{ default_params.demand_load|int }}" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>Birim Koltuk Katkı Payı</span><span id="param-margin-val">88 €</span></div>
+            <input type="range" id="param-margin" min="40" max="200" step="4" value="{{ default_params.unit_margin_eur|int }}" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>OEM JIS Gecikme Cezası / Adet</span><span id="param-penalty-val">45 €</span></div>
+            <input type="range" id="param-penalty" min="0" max="120" step="5" value="{{ default_params.oem_penalty_eur|int }}" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Sekme 4: Yönetici Karar Onay & İş Emri Denetim İzi -->
+      <div class="tab-content" id="tab-decisions">
+        <div class="section-header">
+          <span class="section-title">Karar Onayı &amp; İş Emri Oluştur</span>
+          <span class="pill">Denetim İzi (Audit)</span>
+        </div>
+        <div class="approval-box">
+          <div id="approval-summary" style="font-size:12px;line-height:1.5;color:var(--text-secondary);"></div>
+          <select id="approver-role" class="select-input" aria-label="Onaylayan Yönetici Rolü">
+            <option value="Fabrika Direktörü">Onaylayan: Fabrika Direktörü</option>
+            <option value="Üretim Müdürü">Onaylayan: Üretim Müdürü</option>
+            <option value="Bakım & Otomasyon Lideri">Onaylayan: Bakım &amp; Otomasyon Lideri</option>
+            <option value="Kalite Güvence Müdürü">Onaylayan: Kalite Güvence Müdürü</option>
+            <option value="Vardiya Amiri">Onaylayan: Vardiya Amiri</option>
+          </select>
+          <input type="text" id="approver-note" class="text-input" placeholder="Opsiyonel yönetici direktifi / vardiya notu..." />
+          <button class="btn btn-success" id="btn-approve-decision" disabled>
+            ✅ Kararı Onayla &amp; İş Emri Oluştur
+          </button>
+        </div>
+
+        <div class="section-header">
+          <span class="section-title">Son Onaylanan Yönetim Kararları</span>
+        </div>
+        <div id="decisions-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Alt Zaman Makinesi & Karşı-Olgusal Müdahale Kartları -->
+  <footer class="bottom-dock">
+    <div class="timeline-controls">
+      <div class="time-badge" id="time-label">Şimdi (T+0 Saat)</div>
+      <button class="btn btn-sm" id="btn-play">▶ 48s Oynat</button>
+
+      <div class="slider-wrap">
+        <input type="range" id="time-slider" min="0" max="48" value="0" step="2" aria-label="48 Saatlik Zaman Makinesi Sürgüsü" />
+        <div class="slider-ticks">
+          <span>T+0s (Şimdi)</span>
+          <span>T+12s</span>
+          <span>T+24s (Yarın)</span>
+          <span>T+36s</span>
+          <span>T+48s</span>
+        </div>
+      </div>
+
+      <div class="quick-jumps">
+        <button class="btn btn-sm" data-jump="12">T+12s</button>
+        <button class="btn btn-sm" data-jump="24">T+24s</button>
+        <button class="btn btn-sm" data-jump="48">T+48s</button>
+        <button class="btn btn-sm" id="btn-reset">Sıfırla</button>
+      </div>
+    </div>
+
+    <div class="cards-grid" id="cards-container"></div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/scene3d.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
